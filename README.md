@@ -58,7 +58,29 @@ Plugins without a build: load or paste `dist/unit-input.global.js`; it sets
     `data-min` / `min`; `data-integer` steps whole numbers.
 
   Use `type="text"`: a number input drops `1/4"` before JS sees it. Returns
-  a function that removes the listeners.
+  a function that removes the listeners. Arrows are left to `wireSteppers`
+  on fields it wraps.
+- `wireSteppers(root, { selector, imperial, stepOf, css = true })`: `-` value `+`
+  buttons around number fields for a touch screen, as ncSender's probe
+  dialog. For every field matching `selector` (default
+  `input[data-unit], input[data-step]`):
+  - the buttons take no keyboard focus, so Tab still goes from field to field;
+  - a press steps to the next whole step (4.3 -> 5), holding repeats faster,
+    Up / Down step too (Shift x10); typed units are read first;
+  - each step fires `input`, the end of a press `change`;
+  - step and limits from `stepOf(el, imperial) -> { step, min, max }` (in the
+    units shown), else `data-step`/`step`, `data-min`/`min`, `data-max`/`max`;
+  - the buttons are disabled with the field and at its limits.
+
+  Adds `STEPPER_CSS` to the page once (ncSender's colours; `css: false` to
+  style `.nc-step` and `.nc-step-btn` yourself; a field with
+  `aria-invalid="true"` gets a red frame). Returns `{ refresh, unwire }`:
+  call `refresh()` after changing a value, `disabled` or a limit from code.
+
+  ```js
+  wireUnitFields(root, { imperial: () => imperial });
+  wireSteppers(root, { imperial: () => imperial, stepOf: (el, imp) => ({ step: imp ? 0.05 : 1, min: 0 }) });
+  ```
 
 ## Develop
 
