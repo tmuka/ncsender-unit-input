@@ -307,7 +307,10 @@ var STEPPER_CSS = '.nc-step{display:flex;align-items:stretch;width:100%;height:3
  *     field to field;
  *   - a press steps to the next whole step (4.3 + 1 -> 5), holding repeats
  *     faster; Up / Down step too (Shift x10);
- *   - each step fires `input` on the field, the end of a press `change`.
+ *   - each step fires `input` on the field, the end of a press `change`;
+ *   - a touch that turns into a scroll (pointercancel before the first
+ *     repeat) puts the value back and fires no change;
+ *   - an empty field steps from 0 (clamped to min and max).
  * Step, min and max: opts.stepOf(el, imperial) -> { step, min, max } in the
  * units shown, else the field's data-step (or step), data-min (or min) and
  * data-max (or max); step 1 when none. Typed units are read first (data-unit).
@@ -347,8 +350,8 @@ function wireSteppers(root, opts) {
   function bump(el, dir, times) {
     if (el.disabled || el.readOnly) return false;
     var s = spec(el), step = s.step * (times || 1), cur = valueOf(el);
-    var next = cur == null ? (dir > 0 ? Math.max(step, s.min) : s.min) :
-      (dir > 0 ? Math.floor(cur / step + 1e-6) + 1 : Math.ceil(cur / step - 1e-6) - 1) * step;
+    if (cur == null) cur = 0; // an empty field steps from 0, not from its minimum
+    var next = (dir > 0 ? Math.floor(cur / step + 1e-6) + 1 : Math.ceil(cur / step - 1e-6) - 1) * step;
     if (!isFinite(next)) return false;
     next = Math.min(s.max, Math.max(s.min, next));
     var text = String(Number(next.toFixed(decimals(s.step) + 2)));
@@ -363,10 +366,24 @@ function wireSteppers(root, opts) {
     box.plus.disabled = el.disabled || (v != null && v >= s.max - 1e-9);
     box.el.classList.toggle('is-disabled', !!el.disabled);
   }
-  var timer = null, held = null;
+  // held: the field being pressed; start: its text at the press; repeated:
+  // whether the hold has stepped again since.
+  var timer = null, held = null, start = null, repeated = false;
   function release() {
     if (timer) { clearTimeout(timer); timer = null; }
     if (held) { var el = held; held = null; fire(el, 'change'); }
+  }
+  // The browser cancels the press when the touch turns into a scroll: a scroll
+  // never steps, so the first step is taken back and no change fires.
+  function cancel() {
+    if (held && !repeated) {
+      var el = held;
+      if (timer) { clearTimeout(timer); timer = null; }
+      held = null;
+      if (el.value !== start) { el.value = start; fire(el, 'input'); }
+      return;
+    }
+    release();
   }
   function button(text, dir, el) {
     var b = doc.createElement('button');
@@ -374,15 +391,17 @@ function wireSteppers(root, opts) {
     b.setAttribute('aria-label', (dir > 0 ? 'Increase ' : 'Decrease ') + (el.getAttribute('aria-label') || el.id || 'value'));
     b.addEventListener('pointerdown', function (e) {
       if (e.button !== 0 || b.disabled) return;
-      e.preventDefault(); release(); held = el; bump(el, dir);
+      e.preventDefault(); release(); held = el; start = el.value; repeated = false; bump(el, dir);
       var delay = 400;
       var again = function () {
+        repeated = true;
         if (!bump(el, dir)) return release();
         delay = Math.max(50, delay * 0.8); timer = setTimeout(again, delay);
       };
       timer = setTimeout(again, delay);
     });
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (t) { b.addEventListener(t, release); });
+    b.addEventListener('pointerup', release); b.addEventListener('pointerleave', release);
+    b.addEventListener('pointercancel', cancel);
     b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     // A click with no pointer press (a screen reader, a keyboard on the button): one step.
     b.addEventListener('click', function (e) { if (e.detail === 0 && bump(el, dir)) fire(el, 'change'); });

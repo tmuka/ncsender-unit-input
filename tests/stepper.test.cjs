@@ -109,6 +109,68 @@ test('attribute limits, an empty field, and disabled fields', () => {
   assert.equal(el.value, '1');
 });
 
+test('a touch that turns into a scroll changes nothing and fires no change', () => {
+  const el = input('13.462', { 'data-step': '1' });
+  const { root } = page([el]);
+  wireSteppers(root);
+  const plus = el.parentNode.children[2];
+  press(plus);
+  assert.equal(el.value, '14', 'the press steps at once');
+  // The browser fires pointercancel, then pointerleave, when it takes the touch for a scroll.
+  plus.dispatchEvent({ type: 'pointercancel' });
+  plus.dispatchEvent({ type: 'pointerleave' });
+  assert.equal(el.value, '13.462', 'the value is put back');
+  assert.deepEqual(el.events, ['input', 'input'], 'input for the step and for putting it back, no change');
+  tap(plus);
+  assert.equal(el.value, '14', 'the next tap still steps');
+  assert.deepEqual(el.events.slice(2), ['input', 'change']);
+});
+
+test('a cancel at the limit, where the press did not step, fires nothing', () => {
+  const el = input('4', { 'data-step': '1', 'data-max': '4' });
+  const { root } = page([el]);
+  wireSteppers(root);
+  const plus = el.parentNode.children[2];
+  press(plus);
+  plus.dispatchEvent({ type: 'pointercancel' });
+  assert.equal(el.value, '4');
+  assert.deepEqual(el.events, []);
+});
+
+test('a cancel after the hold has repeated keeps the value and fires change', async () => {
+  const el = input('0', { 'data-step': '1' });
+  const { root } = page([el]);
+  wireSteppers(root);
+  const plus = el.parentNode.children[2];
+  press(plus);
+  try {
+    await new Promise((r) => setTimeout(r, 450));
+  } finally { plus.dispatchEvent({ type: 'pointercancel' }); }
+  assert.equal(el.value, '2');
+  assert.deepEqual(el.events, ['input', 'input', 'change']);
+});
+
+test('an empty field steps from 0, clamped to min and max', () => {
+  const angle = input('', { 'data-step': '1', 'data-min': '-360', 'data-max': '360' });
+  const depth = input('', { 'data-step': '0.5', 'data-min': '0' });
+  const high = input('', { 'data-step': '1', 'data-min': '5', 'data-max': '10' });
+  const { root } = page([angle, depth, high]);
+  wireSteppers(root);
+  tap(angle.parentNode.children[0]);
+  assert.equal(angle.value, '-1', 'not -360');
+  angle.value = ''; tap(angle.parentNode.children[2]);
+  assert.equal(angle.value, '1');
+  tap(depth.parentNode.children[0]);
+  assert.equal(depth.value, '0', 'not below the min');
+  depth.value = ''; tap(depth.parentNode.children[2]);
+  assert.equal(depth.value, '0.5');
+  tap(high.parentNode.children[0]);
+  assert.equal(high.value, '5', 'up to the min when 0 is below it');
+  key(angle, 'ArrowDown');
+  angle.value = ''; key(angle, 'ArrowDown');
+  assert.equal(angle.value, '-1', 'Down on an empty field too');
+});
+
 test('Up / Down step (Shift x10) and fire change; wireUnitFields leaves them alone', () => {
   const el = input('20', { 'data-unit': 'length', 'data-step': '1' });
   const { root } = page([el]);

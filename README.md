@@ -68,6 +68,10 @@ Plugins without a build: load or paste `dist/unit-input.global.js`; it sets
   - a press steps to the next whole step (4.3 -> 5), holding repeats faster,
     Up / Down step too (Shift x10); typed units are read first;
   - each step fires `input`, the end of a press `change`;
+  - a touch that starts on a button and turns into a scroll changes nothing:
+    the value goes back (with an `input`) and no `change` fires;
+  - `-` or `+` on an empty field steps from 0 (clamped to the limits), not
+    to the minimum;
   - step and limits from `stepOf(el, imperial) -> { step, min, max }` (in the
     units shown), else `data-step`/`step`, `data-min`/`min`, `data-max`/`max`;
   - the buttons are disabled with the field and at its limits.
