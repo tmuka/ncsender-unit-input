@@ -93,7 +93,36 @@ test('arrows read typed units first; unwire removes the listeners', () => {
   const unwire = wireUnitFields(root, { imperial: true });
   const el = field('1/4"');
   root.fire('keydown', key(el, 'ArrowUp', { altKey: true }));
-  assert.equal(el.value, 0.35);
+  assert.equal(el.value, 0.255, 'Alt is the fine step, 0.005"');
   unwire();
   assert.equal(root.handlers.blur.length + root.handlers.keydown.length, 0);
+});
+
+test('arrows step by the unit: 1 mm or 1/16", 100 mm/min or 5 in/min, else data-step', () => {
+  let imp = true;
+  const root = fakeRoot();
+  wireUnitFields(root, { imperial: () => imp });
+  const len = field('1');
+  root.fire('keydown', key(len, 'ArrowUp'));
+  assert.equal(len.value, 1.0625, 'a 16th, not a whole inch');
+  root.fire('keydown', key(len, 'ArrowDown', { shiftKey: true }));
+  assert.equal(len.value, 0.4375, 'Shift is ten steps');
+  const feed = field('40', { 'data-unit': 'feed' });
+  root.fire('keydown', key(feed, 'ArrowUp'));
+  assert.equal(feed.value, 45);
+  root.fire('keydown', key(feed, 'ArrowUp', { altKey: true }));
+  assert.equal(feed.value, 45.5);
+  imp = false;
+  root.fire('keydown', key(feed, 'ArrowUp'));
+  assert.equal(feed.value, 145.5, '100 mm/min');
+  root.fire('keydown', key(feed, 'ArrowDown', { altKey: true }));
+  assert.equal(feed.value, 135.5, 'fine 10 mm/min');
+  const own = field('2', { 'data-step': '0.5' });
+  root.fire('keydown', key(own, 'ArrowUp'));
+  assert.equal(own.value, 2.5, "the field's data-step wins");
+  len.value = '2';
+  root.fire('keydown', key(len, 'ArrowUp'));
+  assert.equal(len.value, 3, '1 mm');
+  root.fire('keydown', key(len, 'ArrowUp', { altKey: true }));
+  assert.equal(len.value, 3.1, 'fine 0.1 mm');
 });

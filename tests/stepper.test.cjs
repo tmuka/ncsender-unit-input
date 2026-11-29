@@ -213,3 +213,142 @@ test('unwire puts the fields back', () => {
   assert.equal((el.listeners.keydown || []).length, 0);
   assert.equal(root.listeners.input.length, 0);
 });
+
+test('with no step given, a field steps by its unit: 1 mm or 1/16", 100 mm/min or 5 in/min', () => {
+  let imp = true;
+  const len = input('1', { 'data-unit': 'length' }), feed = input('40', { 'data-unit': 'feed' });
+  const bare = input('2', { 'data-step': '' });
+  const limits = input('1', { 'data-unit': 'length' });
+  const { root } = page([len, feed, bare, limits]);
+  wireSteppers(root, { imperial: () => imp, stepOf: (el) => (el === limits ? { min: 0, max: 9 } : null) });
+  tap(len.parentNode.children[2]);
+  assert.equal(len.value, '1.0625');
+  tap(feed.parentNode.children[2]);
+  assert.equal(feed.value, '45');
+  tap(bare.parentNode.children[2]);
+  assert.equal(bare.value, '3', 'no unit: 1');
+  tap(limits.parentNode.children[2]);
+  assert.equal(limits.value, '1.0625', 'stepOf with limits only still gets the unit step');
+  imp = false;
+  tap(feed.parentNode.children[2]);
+  assert.equal(feed.value, '100');
+  tap(len.parentNode.children[0]);
+  assert.equal(len.value, '1');
+});
+
+// A text node and an element with children, for labels.
+const text = (t) => ({ nodeType: 3, nodeValue: t });
+function withKids(n, kids) {
+  n.nodeType = 1;
+  kids.forEach((k, i) => { k.nextSibling = kids[i + 1] || null; });
+  Object.defineProperty(n, 'firstChild', { get: () => kids[0] || null, configurable: true });
+  return n;
+}
+
+test("the buttons are named after the field's label, and follow it", () => {
+  const byLabel = input('1', { 'data-step': '1', id: 'qc-bit' });
+  const menu = withKids(node('select'), [withKids(node('option'), [text('Inch')])]);
+  const lab = withKids(node('label'), [text('Bit '), menu, text(' Diameter')]);
+  byLabel.labels = [lab];
+  const byRef = input('1', { 'data-step': '1', 'aria-labelledby': 'a b', 'aria-label': 'ignored' });
+  const byAria = input('1', { 'data-step': '1', 'aria-label': 'Depth' });
+  const bare = input('1', { 'data-step': '1', id: 'qc-x' });
+  const { root, doc } = page([byLabel, byRef, byAria, bare]);
+  const named = { a: withKids(node('span'), [text('Tab')]), b: withKids(node('span'), [text('Height')]) };
+  const getById = doc.getElementById;
+  doc.getElementById = (id) => named[id] || getById(id);
+  const s = wireSteppers(root);
+  const names = (el) => el.parentNode.children.filter((c) => c.tagName === 'BUTTON').map((b) => b.getAttribute('aria-label'));
+  assert.deepEqual(names(byLabel), ['Decrease Bit Diameter', 'Increase Bit Diameter']);
+  assert.deepEqual(names(byRef), ['Decrease Tab Height', 'Increase Tab Height']);
+  assert.deepEqual(names(byAria), ['Decrease Depth', 'Increase Depth']);
+  assert.deepEqual(names(bare), ['Decrease value', 'Increase value'], 'not the id');
+  assert.equal(byLabel.getAttribute('aria-label'), null, 'nothing copied onto the input');
+  withKids(lab, [text('Tool Diameter')]);
+  s.refresh();
+  assert.deepEqual(names(byLabel), ['Decrease Tool Diameter', 'Increase Tool Diameter']);
+  // A <label> wrapping the box: the buttons' - and + are not part of the name.
+  const wrapped = input('1', { 'data-step': '1' });
+  const page2 = page([wrapped]);
+  wireSteppers(page2.root);
+  const outer = withKids(node('label'), [text('Width'), wrapped.parentNode]);
+  withKids(wrapped.parentNode, [text('−'), text('+')]);
+  wrapped.labels = []; // the browser gives the label to the - button
+  wrapped.parentNode.closest = (sel) => (sel === 'label' ? outer : null);
+  page2.root.dispatchEvent({ type: 'input' });
+  assert.deepEqual(names(wrapped), ['Decrease Width', 'Increase Width']);
+});
+
+test('a read-only field: the buttons are disabled and the box marked is-readonly', () => {
+  const el = input('3', { 'data-step': '1' });
+  el.readOnly = true;
+  const { root } = page([el]);
+  const s = wireSteppers(root);
+  const [minus, , plus] = el.parentNode.children;
+  assert.equal(minus.disabled && plus.disabled, true);
+  assert.equal(el.parentNode.className, 'nc-step is-readonly');
+  el.readOnly = false;
+  s.refresh();
+  assert.equal(minus.disabled || plus.disabled, false);
+  assert.equal(el.parentNode.className, 'nc-step');
+  const { STEPPER_CSS } = require('../dist/unit-input.cjs');
+  assert.match(STEPPER_CSS, /\.nc-step\.is-readonly \.nc-step-btn\{visibility:hidden\}/);
+});
+
+test('the input inside the box is width 0, so its own width sets no column minimum', () => {
+  const { STEPPER_CSS } = require('../dist/unit-input.cjs');
+  const rule = STEPPER_CSS.match(/\.nc-step>input\{([^}]*)\}/)[1];
+  assert.match(rule, /(^|;)width:0(;|$)/);
+  assert.match(rule, /min-width:0/);
+  assert.match(rule, /flex:1 1 0/);
+});
+
+test('data-blank-ok or stepOf blankOk: - leaves a blank field blank, + starts from 0', () => {
+  const attr = input('', { 'data-step': '0.5', 'data-min': '0', 'data-blank-ok': '' });
+  const viaStepOf = input('', { 'data-step': '1' });
+  const plain = input('', { 'data-step': '0.5', 'data-min': '0' });
+  const { root } = page([attr, viaStepOf, plain]);
+  wireSteppers(root, { stepOf: (el) => (el === viaStepOf ? { step: 1, min: 0, blankOk: true } : null) });
+  for (const el of [attr, viaStepOf]) {
+    const [minus, , plus] = el.parentNode.children;
+    assert.equal(minus.disabled, true, '- disabled on the blank');
+    tap(minus);
+    minus.dispatchEvent({ type: 'click', detail: 0 });
+    key(el, 'ArrowDown');
+    assert.equal(el.value, '', 'stays blank');
+    assert.deepEqual(el.events, []);
+    tap(plus);
+    assert.notEqual(el.value, '');
+    assert.equal(minus.disabled, false, '- back once it has a value');
+  }
+  assert.equal(attr.value, '0.5');
+  assert.equal(viaStepOf.value, '1');
+  tap(plain.parentNode.children[0]);
+  assert.equal(plain.value, '0', 'without it - still starts from 0');
+});
+
+test('onCommit once per press that changed the value; never after a scroll or a no-op', () => {
+  const el = input('4', { 'data-step': '1', 'data-max': '5' });
+  const { root } = page([el]);
+  const commits = [];
+  wireSteppers(root, { onCommit: (f) => commits.push([f, f.value]) });
+  const [minus, , plus] = el.parentNode.children;
+  tap(plus);
+  assert.deepEqual(commits, [[el, '5']]);
+  assert.deepEqual(el.events, ['input', 'change']);
+  // At the limit, from a stale (not refreshed) button state: no step, no change, no commit.
+  plus.disabled = false;
+  tap(plus);
+  assert.deepEqual(el.events, ['input', 'change'], 'no change when the value did not move');
+  assert.equal(commits.length, 1);
+  press(minus);
+  minus.dispatchEvent({ type: 'pointercancel' });
+  assert.equal(commits.length, 1, 'not after a scroll');
+  key(el, 'ArrowDown');
+  assert.deepEqual(commits[1], [el, '4'], 'an arrow key commits');
+  minus.dispatchEvent({ type: 'click', detail: 0 });
+  assert.deepEqual(commits[2], [el, '3'], 'a click with no pointer commits');
+  minus.dispatchEvent({ type: 'click', detail: 1 });
+  assert.equal(commits.length, 3, "a pointer's own click is not a second press");
+  assert.equal(el.events.filter((e) => e === 'change').length, 3);
+});

@@ -50,36 +50,52 @@ Plugins without a build: load or paste `dist/unit-input.global.js`; it sets
   shortest mm that shows the same (6 mm -> 0.2362 in -> 6 mm).
 - `roundInches(inch)`: snaps a mm default to a shop size in inches
   (3 mm -> 0.125).
+- `unitStep(kind, isImperial)`: a field's usual step in the units shown,
+  `{ step, fine }`: a `'length'` 1 mm or 1/16" (fine 0.1 mm or 0.005"), a
+  `'feed'` 100 mm/min or 5 in/min (fine 10 or 0.5), else 1 (fine 0.1).
 - `wireUnitFields(root, { imperial, arrows = true, onStep })`: for every
   `input[data-unit]` under `root`:
   - leaving the field or Enter rewrites the text as a plain number and fires
     `input` (capture phase, so your own handlers see the number);
-  - Up / Down step 1, Shift 10, Alt 0.1, Ctrl/Cmd 0.001, never under
-    `data-min` / `min`; `data-integer` steps whole numbers.
+  - Up / Down step by `data-step`, else the unit's (`unitStep`: 1 mm or
+    1/16", 100 mm/min or 5 in/min), Shift x10, Alt the fine step (0.1 mm or
+    0.005"), Ctrl/Cmd 0.001, never under `data-min` / `min`; `data-integer`
+    steps whole numbers.
 
   Use `type="text"`: a number input drops `1/4"` before JS sees it. Returns
   a function that removes the listeners. Arrows are left to `wireSteppers`
   on fields it wraps.
-- `wireSteppers(root, { selector, imperial, stepOf, css = true })`: `-` value `+`
+- `wireSteppers(root, { selector, imperial, stepOf, onCommit, css = true })`: `-` value `+`
   buttons around number fields for a touch screen, as ncSender's probe
   dialog. For every field matching `selector` (default
   `input[data-unit], input[data-step]`):
   - the buttons take no keyboard focus, so Tab still goes from field to field;
   - a press steps to the next whole step (4.3 -> 5), holding repeats faster,
     Up / Down step too (Shift x10); typed units are read first;
-  - each step fires `input`, the end of a press `change`;
+  - each step fires `input`; the end of a press (a release, an arrow key, a
+    click with no pointer) that changed the value fires `change`, then calls
+    `onCommit(el)` (a press that changed nothing fires neither);
   - a touch that starts on a button and turns into a scroll changes nothing:
     the value goes back (with an `input`) and no `change` fires;
   - `-` or `+` on an empty field steps from 0 (clamped to the limits), not
-    to the minimum;
-  - step and limits from `stepOf(el, imperial) -> { step, min, max }` (in the
-    units shown), else `data-step`/`step`, `data-min`/`min`, `data-max`/`max`;
-  - the buttons are disabled with the field and at its limits.
+    to the minimum; on a field where blank means something (`data-blank-ok`,
+    or `blankOk: true` from `stepOf`), `-` leaves it blank;
+  - step and limits from `stepOf(el, imperial) -> { step, min, max, blankOk }`
+    (in the units shown), else `data-step`/`step`, `data-min`/`min`,
+    `data-max`/`max`; with no step, the unit's (`unitStep`: 1 mm or 1/16",
+    100 mm/min or 5 in/min, else 1);
+  - the buttons are disabled with the field, when it's read-only (hidden
+    then: `.nc-step.is-readonly`) and at its limits;
+  - they're named after the field's label ("Increase Bit Diameter"): its
+    `<label>` (menus and buttons in it left out), `aria-labelledby`, else
+    `aria-label`; renamed with it on `refresh()`.
 
   Adds `STEPPER_CSS` to the page once (ncSender's colours; `css: false` to
   style `.nc-step` and `.nc-step-btn` yourself; a field with
   `aria-invalid="true"` gets a red frame). Returns `{ refresh, unwire }`:
-  call `refresh()` after changing a value, `disabled` or a limit from code.
+  call `refresh()` after changing a value, `disabled`, `readOnly`, a label or
+  a limit from code. The input inside the box is `width: 0` and grows to fill
+  it, so its own width sets no grid column's minimum.
 
   ```js
   wireUnitFields(root, { imperial: () => imperial });
