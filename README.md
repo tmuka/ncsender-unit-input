@@ -65,7 +65,7 @@ Plugins without a build: load or paste `dist/unit-input.global.js`; it sets
   Use `type="text"`: a number input drops `1/4"` before JS sees it. Returns
   a function that removes the listeners. Arrows are left to `wireSteppers`
   on fields it wraps.
-- `wireSteppers(root, { selector, imperial, stepOf, onCommit, css = true })`: `-` value `+`
+- `wireSteppers(root, { selector, imperial, stepOf, onCommit, nameOf, css = true })`: `-` value `+`
   buttons around number fields for a touch screen, as ncSender's probe
   dialog. For every field matching `selector` (default
   `input[data-unit], input[data-step]`):
@@ -88,7 +88,8 @@ Plugins without a build: load or paste `dist/unit-input.global.js`; it sets
     then: `.nc-step.is-readonly`) and at its limits;
   - they're named after the field's label ("Increase Bit Diameter"): its
     `<label>` (menus and buttons in it left out), `aria-labelledby`, else
-    `aria-label`; renamed with it on `refresh()`.
+    `aria-label`; renamed with it on `refresh()`. `nameOf(el)` returning a
+    name overrides that (a label that is a menu, say).
 
   Adds `STEPPER_CSS` to the page once (ncSender's colours; `css: false` to
   style `.nc-step` and `.nc-step-btn` yourself; a field with

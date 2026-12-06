@@ -372,3 +372,14 @@ test('typing refreshes only that field\'s buttons; a change refreshes them all',
   other.dispatchEvent({ type: 'input' });
   assert.equal(plusOf(b).disabled, false, 'input from a field without buttons refreshes them all');
 });
+
+test('nameOf names the buttons when it returns a name', () => {
+  const a = input('1', { 'data-step': '1', 'aria-label': 'Depth' }), b = input('1', { 'data-step': '1', 'aria-label': 'Width' });
+  const { root } = page([a, b]);
+  wireSteppers(root, { nameOf: (el) => (el === a ? 'Edge Inset' : '') });
+  const names = (el) => el.parentNode.children.filter((c) => c.tagName === 'BUTTON').map((x) => x.getAttribute('aria-label'));
+  assert.deepEqual(names(a), ['Decrease Edge Inset', 'Increase Edge Inset']);
+  assert.deepEqual(names(b), ['Decrease Width', 'Increase Width'], 'no name: the label as before');
+  a.dispatchEvent({ type: 'input' });
+  assert.deepEqual(names(a), ['Decrease Edge Inset', 'Increase Edge Inset'], 'kept while typing');
+});

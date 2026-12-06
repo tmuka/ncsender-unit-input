@@ -420,7 +420,7 @@ function wireSteppers(root, opts) {
     if (b.getAttribute('aria-label') !== text) b.setAttribute('aria-label', text);
   }
   function refresh(box) {
-    var el = box.input, s = spec(el), v = valueOf(el), off = el.disabled || el.readOnly, name = nameOf(box);
+    var el = box.input, s = spec(el), v = valueOf(el), off = el.disabled || el.readOnly, name = (opts.nameOf && opts.nameOf(el)) || nameOf(box);
     box.minus.disabled = off || (v != null ? v <= s.min + 1e-9 : s.blankOk);
     box.plus.disabled = off || (v != null && v >= s.max - 1e-9);
     box.el.classList.toggle('is-disabled', !!el.disabled);
