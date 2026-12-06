@@ -493,13 +493,21 @@ export function wireSteppers(root, opts) {
   });
   // Disabled and at-the-limit states follow the fields, however they change.
   function sync() { boxes.forEach(refresh); }
-  root.addEventListener('input', sync); root.addEventListener('change', sync);
+  // Typing in a field refreshes its own buttons only: refreshing every box
+  // reads every label, on each key (slow with a hundred fields on a Pi).
+  // A change, or input from anything else, refreshes them all.
+  function onInput(e) {
+    var t = e && e.target;
+    for (var i = 0; i < boxes.length; i++) if (boxes[i].input === t) { refresh(boxes[i]); return; }
+    sync();
+  }
+  root.addEventListener('input', onInput); root.addEventListener('change', sync);
   sync();
   return {
     refresh: sync,
     unwire: function () {
       release();
-      root.removeEventListener('input', sync); root.removeEventListener('change', sync);
+      root.removeEventListener('input', onInput); root.removeEventListener('change', sync);
       boxes.forEach(function (box) {
         box.input.removeEventListener('keydown', onKey);
         box.el.parentNode.insertBefore(box.input, box.el);

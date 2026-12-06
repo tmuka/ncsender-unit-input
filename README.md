@@ -94,7 +94,8 @@ Plugins without a build: load or paste `dist/unit-input.global.js`; it sets
   style `.nc-step` and `.nc-step-btn` yourself; a field with
   `aria-invalid="true"` gets a red frame). Returns `{ refresh, unwire }`:
   call `refresh()` after changing a value, `disabled`, `readOnly`, a label or
-  a limit from code. The input inside the box is `width: 0` and grows to fill
+  a limit from code. Typing in a field refreshes only its own buttons; a
+  `change` event refreshes them all. The input inside the box is `width: 0` and grows to fill
   it, so its own width sets no grid column's minimum.
 
   ```js

@@ -352,3 +352,23 @@ test('onCommit once per press that changed the value; never after a scroll or a 
   assert.equal(commits.length, 3, "a pointer's own click is not a second press");
   assert.equal(el.events.filter((e) => e === 'change').length, 3);
 });
+
+test('typing refreshes only that field\'s buttons; a change refreshes them all', () => {
+  const a = input('5', { 'data-step': '1', max: '10' }), b = input('5', { 'data-step': '1', max: '10' });
+  const { root } = page([a, b]);
+  wireSteppers(root);
+  const plusOf = (el) => el.parentNode.children[2];
+  a.value = '10';
+  a.dispatchEvent({ type: 'input' });
+  assert.equal(plusOf(a).disabled, true, 'the typed field follows at once');
+  b.value = '10'; // set from code: no event of its own
+  a.dispatchEvent({ type: 'input' });
+  assert.equal(plusOf(b).disabled, false, 'another field waits for a change');
+  a.dispatchEvent({ type: 'change' });
+  assert.equal(plusOf(b).disabled, true, 'a change refreshes every box');
+  b.value = '5';
+  const other = node('select');
+  root.appendChild(other);
+  other.dispatchEvent({ type: 'input' });
+  assert.equal(plusOf(b).disabled, false, 'input from a field without buttons refreshes them all');
+});
