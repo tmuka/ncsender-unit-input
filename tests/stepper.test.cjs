@@ -9,10 +9,13 @@ function node(tag, attrs = {}) {
     value: '', disabled: false, readOnly: false, className: '',
     classList: {
       contains: (c) => n.className.split(' ').includes(c),
+      add: (c) => n.classList.toggle(c, true),
+      remove: (c) => n.classList.toggle(c, false),
       toggle: (c, on) => { const s = new Set(n.className.split(' ').filter(Boolean)); on ? s.add(c) : s.delete(c); n.className = [...s].join(' '); },
     },
     getAttribute: (k) => (k in n.attrs ? n.attrs[k] : null),
     setAttribute: (k, v) => { n.attrs[k] = String(v); },
+    removeAttribute: (k) => { delete n.attrs[k]; },
     hasAttribute: (k) => k in n.attrs,
     appendChild(c) { if (c.parentNode) c.parentNode.removeChild(c); c.parentNode = n; n.children.push(c); return c; },
     insertBefore(c, ref) { if (c.parentNode) c.parentNode.removeChild(c); c.parentNode = n; n.children.splice(n.children.indexOf(ref), 0, c); return c; },
@@ -382,4 +385,26 @@ test('nameOf names the buttons when it returns a name', () => {
   assert.deepEqual(names(b), ['Decrease Width', 'Increase Width'], 'no name: the label as before');
   a.dispatchEvent({ type: 'input' });
   assert.deepEqual(names(a), ['Decrease Edge Inset', 'Increase Edge Inset'], 'kept while typing');
+});
+
+test('scrub: true wires a drag on every field, with startOf and onCommit; unwire takes it off', () => {
+  const a = input('', { 'data-step': '1' }), b = input('3', { 'data-step': '1' });
+  const { root, doc } = page([a, b]);
+  const docL = {};
+  Object.assign(doc, {
+    activeElement: null, body: { classList: { add() {}, remove() {} } },
+    addEventListener: (t, f) => { (docL[t] ||= []).push(f); },
+    removeEventListener: (t, f) => { docL[t] = (docL[t] || []).filter((x) => x !== f); },
+  });
+  for (const el of [a, b]) Object.assign(el, { ownerDocument: doc, blur() {}, focus() {} });
+  const commits = [];
+  const s = wireSteppers(root, { scrub: true, startOf: () => 20, onCommit: (f) => commits.push(f.value) });
+  assert.ok(a.hasAttribute('data-scrub') && b.hasAttribute('data-scrub'));
+  a.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 0, target: a });
+  for (const f of docL.pointermove) f({ clientX: 8, preventDefault() {} });
+  for (const f of docL.pointerup.slice()) f({});
+  assert.equal(a.value, '22', 'from startOf on the blank');
+  assert.deepEqual(commits, ['22']);
+  s.unwire();
+  assert.ok(!a.hasAttribute('data-scrub') && !b.hasAttribute('data-scrub'));
 });

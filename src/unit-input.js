@@ -334,7 +334,10 @@ export var SCRUB_CSS = 'input[data-scrub]{cursor:ew-resize;touch-action:none}inp
  * the release of a drag that changed the value fires `change`, then
  * opts.onCommit(el). opts.events === false: no events, only the callbacks.
  * opts: imperial (boolean or function), stepOf(el, imperial) -> { step, min,
- * max } as for wireSteppers, pxPerStep (4).
+ * max } as for wireSteppers, pxPerStep (4), startOf(el) -> the number a
+ * drag on a blank field starts from (default 0; a blank that means "auto"
+ * can start from the auto value), css (false: style input[data-scrub]
+ * yourself). Only the pointer that started a drag moves it.
  * Returns a function that takes it off the field again.
  */
 export function wireScrub(el, opts) {
@@ -352,13 +355,16 @@ export function wireScrub(el, opts) {
   }
   function valueOf() {
     var t = el.value.trim();
-    if (!t) return 0;
+    if (!t) {
+      var b = opts.startOf ? Number(opts.startOf(el)) : 0;
+      return isFinite(b) ? b : 0;
+    }
     var v = el.getAttribute('data-unit') ? parseUnitValue(t, imperial(), el.getAttribute('data-unit')) : Number(t.replace(',', '.'));
     return v == null || !isFinite(v) ? 0 : v;
   }
   function decimals(step) { var t = String(step); return t.indexOf('.') < 0 ? 0 : t.length - t.indexOf('.') - 1; }
   function fire(type) { el.dispatchEvent(new Event(type, { bubbles: true })); }
-  if (doc.head && !doc.getElementById('nc-scrub-css')) {
+  if (opts.css !== false && doc.head && !doc.getElementById('nc-scrub-css')) {
     var style = doc.createElement('style');
     style.id = 'nc-scrub-css'; style.textContent = SCRUB_CSS;
     doc.head.appendChild(style);
@@ -367,9 +373,13 @@ export function wireScrub(el, opts) {
   function noDrag(e) { e.preventDefault(); }
   function down(e) {
     if (el.disabled || el.readOnly || e.button > 0) return;
-    var s = spec(), x0 = e.clientX, y0 = e.clientY || 0, last = e.clientX - (e.clientY || 0), acc = valueOf(), live = false, start = el.value, had = doc.activeElement === el;
+    var s = spec(), x0 = e.clientX, y0 = e.clientY || 0, last = e.clientX - (e.clientY || 0), live = false, start = el.value, had = doc.activeElement === el;
+    // Kept inside the limits, so a drag past one turns back at once.
+    var clamp = function (v) { return Math.min(s.max, Math.max(s.min, v)); }, acc = clamp(valueOf()), id = e.pointerId;
+    var mine = function (m) { return id == null || m.pointerId == null || m.pointerId === id; };
     if (!had) e.preventDefault(); // no text selection or text drag starts; a click without a drag focuses the field when the pointer goes up
     function move(m) {
+      if (!mine(m)) return;
       var pos = m.clientX - (m.clientY || 0), from = x0 - y0; // along right-and-up
       if (!live) {
         if (Math.abs(m.clientX - x0) < 5 && Math.abs((m.clientY || 0) - y0) < 5) return;
@@ -379,8 +389,8 @@ export function wireScrub(el, opts) {
       }
       var speed = Math.pow(2, Math.min(4, Math.floor(Math.abs(pos - from) / 80))); // moved by the pointer's own steps, so Shift can come and go mid-drag
       var unit = m.shiftKey ? s.step / 10 : s.step;
-      acc += (pos - last) / px * s.step * speed * (m.shiftKey ? 0.1 : 1); last = pos;
-      var next = Math.min(s.max, Math.max(s.min, Math.round(acc / unit) * unit)), text = String(Number(next.toFixed(decimals(s.step) + 3)));
+      acc = clamp(acc + (pos - last) / px * s.step * speed * (m.shiftKey ? 0.1 : 1)); last = pos;
+      var next = clamp(Math.round(acc / unit) * unit), text = String(Number(next.toFixed(decimals(s.step) + 3)));
       if (text !== el.value.trim()) {
         el.value = text;
         if (opts.events !== false) fire('input');
@@ -388,7 +398,8 @@ export function wireScrub(el, opts) {
       }
       m.preventDefault();
     }
-    function up() {
+    function up(u) {
+      if (u && !mine(u)) return;
       doc.removeEventListener('pointermove', move, true); doc.removeEventListener('pointerup', up, true); doc.removeEventListener('pointercancel', up, true);
       el.classList.remove('nc-scrub-live'); if (doc.body) doc.body.classList.remove('nc-scrubbing');
       if (!live) { if (!had) el.focus(); return; }
@@ -431,7 +442,8 @@ export function wireScrub(el, opts) {
  * in the units shown, else the field's data-step (or step), data-min (or
  * min) and data-max (or max); with no step, unitStep's for its data-unit
  * (1 mm or 1/16", 100 mm/min or 5 in/min, else 1). Typed units are read first (data-unit).
- * opts.scrub: also wireScrub each field (hold and drag sideways on it).
+ * opts.scrub: also wireScrub each field (hold and drag sideways on it), with
+ * opts.startOf for a drag on a blank field.
  * Wire wireUnitFields too for typed units: it leaves the arrows to this.
  * Returns { refresh, unwire }: refresh() after changing a field's value,
  * disabled, read-only, label or limits from code (input and change events refresh by themselves).
@@ -583,7 +595,7 @@ export function wireSteppers(root, opts) {
     el.parentNode.insertBefore(box.el, el);
     box.el.appendChild(box.minus); box.el.appendChild(el); box.el.appendChild(box.plus);
     el.addEventListener('keydown', onKey);
-    if (opts.scrub) box.unscrub = wireScrub(el, { imperial: opts.imperial, stepOf: opts.stepOf, onCommit: opts.onCommit });
+    if (opts.scrub) box.unscrub = wireScrub(el, { imperial: opts.imperial, stepOf: opts.stepOf, onCommit: opts.onCommit, startOf: opts.startOf, css: opts.css });
     boxes.push(box);
   });
   // Disabled and at-the-limit states follow the fields, however they change.

@@ -96,6 +96,39 @@ test('events: false and onStep, a disabled field, and taking it off', () => {
   assert.equal(t.el.getAttribute('data-scrub'), null);
 });
 
-test('wireSteppers with scrub: true wires every field', () => {
-  assert.equal(typeof wireSteppers, 'function');
+test('past a limit and back: the value turns back at once, no dead zone', () => {
+  const t = setup({ 'data-step': '1', 'data-max': '10' }, '8');
+  t.drag([0, 8, 200, 199]); // to the max, far past it, then 1 px back (4x out there)
+  assert.equal(t.el.value, '9');
+  const low = setup({ 'data-step': '1', 'data-min': '50' }, '');
+  low.drag([0, 8]); // blank (0) is under the min: starts from 50
+  assert.equal(low.el.value, '52');
+});
+
+test('only the pointer that started the drag moves or ends it', () => {
+  const t = setup({ 'data-step': '1' }, '10');
+  t.el.fire('pointerdown', { button: 0, clientX: 0, pointerId: 1 });
+  t.doc.fire('pointermove', { clientX: 400, pointerId: 2 });
+  t.doc.fire('pointerup', { pointerId: 2 });
+  assert.equal(t.el.value, '10', 'a second finger does nothing');
+  t.doc.fire('pointermove', { clientX: 8, pointerId: 1 });
+  assert.equal(t.el.value, '12');
+  t.doc.fire('pointerup', { pointerId: 1 });
+  assert.deepEqual(t.commits, ['12']);
+});
+
+test('startOf: a drag on a blank field starts from it', () => {
+  const t = setup({ 'data-step': '1' }, '', { startOf: () => 40 });
+  t.drag([0, 8]);
+  assert.equal(t.el.value, '42');
+  const typed = setup({ 'data-step': '1' }, '5', { startOf: () => 40 });
+  typed.drag([0, 8]);
+  assert.equal(typed.el.value, '7', 'only for a blank');
+});
+
+test('the CSS is added once, and not with css: false', () => {
+  const t = setup({ 'data-step': '1' }, '1');
+  assert.equal(t.doc.head.children.length, 1);
+  const n = setup({ 'data-step': '1' }, '1', { css: false });
+  assert.equal(n.doc.head.children.length, 0);
 });

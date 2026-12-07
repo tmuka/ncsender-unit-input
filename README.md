@@ -65,7 +65,26 @@ Plugins without a build: load or paste `dist/unit-input.global.js`; it sets
   Use `type="text"`: a number input drops `1/4"` before JS sees it. Returns
   a function that removes the listeners. Arrows are left to `wireSteppers`
   on fields it wraps.
-- `wireSteppers(root, { selector, imperial, stepOf, onCommit, nameOf, css = true })`: `-` value `+`
+- `wireScrub(el, { imperial, stepOf, pxPerStep = 4, startOf, onStep, onCommit, events = true, css = true })`:
+  hold and drag on a number field to change it, like a slider handle:
+  - right or up is more, left or down less; a click without a drag still
+    puts the cursor in the field to type;
+  - one step (`stepOf`'s, else `data-step`/`step`, else the unit's) per 4 px;
+    the further from where the drag started, the faster (double per 80 px, up
+    to 16x); Shift is a tenth of that. The value stays on whole steps and
+    inside the limits, and turns back at once after passing one;
+  - a drag on a blank field starts from 0, or from `startOf(el)` (a blank
+    that means "auto" can start from the auto value);
+  - only the pointer that started a drag moves it (a second finger doesn't);
+  - each change fires `input` and calls `onStep(el)`; the release of a drag
+    that changed the value fires `change`, then calls `onCommit(el)`.
+    `events: false` fires no events, only the callbacks.
+
+  Adds `SCRUB_CSS` once (`cursor: ew-resize`, `touch-action: none` on
+  `input[data-scrub]`; `css: false` to style it yourself). Note that a
+  touch that starts on such a field can't scroll the page. Returns a
+  function that takes it off the field.
+- `wireSteppers(root, { selector, imperial, stepOf, onCommit, nameOf, scrub, startOf, css = true })`: `-` value `+`
   buttons around number fields for a touch screen, as ncSender's probe
   dialog. For every field matching `selector` (default
   `input[data-unit], input[data-step]`):
@@ -90,6 +109,8 @@ Plugins without a build: load or paste `dist/unit-input.global.js`; it sets
     `<label>` (menus and buttons in it left out), `aria-labelledby`, else
     `aria-label`; renamed with it on `refresh()`. `nameOf(el)` returning a
     name overrides that (a label that is a menu, say).
+  - `scrub: true` also wires `wireScrub` on each field (with `stepOf`,
+    `startOf`, `onCommit` and `css`); `unwire()` takes it off too.
 
   Adds `STEPPER_CSS` to the page once (ncSender's colours; `css: false` to
   style `.nc-step` and `.nc-step-btn` yourself; a field with
@@ -103,6 +124,9 @@ Plugins without a build: load or paste `dist/unit-input.global.js`; it sets
   wireUnitFields(root, { imperial: () => imperial });
   wireSteppers(root, { imperial: () => imperial, stepOf: (el, imp) => ({ step: imp ? 0.05 : 1, min: 0 }) });
   ```
+
+All the events these fire are the library's own (`isTrusted` is false): to
+treat a press or a drag as typed by hand, use `onCommit`.
 
 ## Develop
 
