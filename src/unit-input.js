@@ -315,6 +315,99 @@ export var STEPPER_CSS = '.nc-step{display:flex;align-items:stretch;width:100%;h
   '.nc-step-btn:active:not(:disabled){background:color-mix(in srgb,var(--color-accent,#1abc9c) 35%,var(--color-surface,#fff)) !important}' +
   '.nc-step-btn:disabled{opacity:.4;cursor:default}';
 
+export var SCRUB_CSS = 'input[data-scrub]{cursor:ew-resize;touch-action:none}input[data-scrub]:focus{cursor:text}' +
+  'input.nc-scrub-live{border-color:var(--color-accent,#1abc9c) !important}.nc-step:has(.nc-scrub-live){border-color:var(--color-accent,#1abc9c)}' +
+  'body.nc-scrubbing,body.nc-scrubbing *{user-select:none !important;-webkit-user-select:none !important;cursor:ew-resize !important}';
+
+/**
+ * Hold and drag on a number field to change it, like a slider handle:
+ * right or up is more, left or down less (a field with no room on one side
+ * can be dragged along another). A click without a drag still puts the
+ * cursor in the field to type. The field's step is the unit of the drag
+ * (data-step, else unitStep's for its data-unit: 1 mm or 1/16"), 4 px for
+ * each; the further the drag goes from where it started the faster it
+ * moves (double per 80 px, up to 16 times), and Shift makes it a tenth of
+ * that, for fine work. The value stays on whole steps and inside
+ * data-min / data-max.
+ *
+ * Each change fires `input` on the field (opts.onStep(el) too, if given);
+ * the release of a drag that changed the value fires `change`, then
+ * opts.onCommit(el). opts.events === false: no events, only the callbacks.
+ * opts: imperial (boolean or function), stepOf(el, imperial) -> { step, min,
+ * max } as for wireSteppers, pxPerStep (4).
+ * Returns a function that takes it off the field again.
+ */
+export function wireScrub(el, opts) {
+  opts = opts || {};
+  var doc = el.ownerDocument || document;
+  function imperial() { return typeof opts.imperial === 'function' ? !!opts.imperial() : !!opts.imperial; }
+  function attrNum(a, b) {
+    var t = el.getAttribute(a) != null ? el.getAttribute(a) : el.getAttribute(b);
+    var v = t == null || t === '' ? NaN : parseFloat(t);
+    return isFinite(v) ? v : null;
+  }
+  function spec() {
+    var imp = imperial(), s = (opts.stepOf && opts.stepOf(el, imp)) || { step: attrNum('data-step', 'step'), min: attrNum('data-min', 'min'), max: attrNum('data-max', 'max') };
+    return { step: s.step > 0 ? s.step : unitStep(el.getAttribute('data-unit'), imp).step, min: s.min == null ? -Infinity : s.min, max: s.max == null ? Infinity : s.max };
+  }
+  function valueOf() {
+    var t = el.value.trim();
+    if (!t) return 0;
+    var v = el.getAttribute('data-unit') ? parseUnitValue(t, imperial(), el.getAttribute('data-unit')) : Number(t.replace(',', '.'));
+    return v == null || !isFinite(v) ? 0 : v;
+  }
+  function decimals(step) { var t = String(step); return t.indexOf('.') < 0 ? 0 : t.length - t.indexOf('.') - 1; }
+  function fire(type) { el.dispatchEvent(new Event(type, { bubbles: true })); }
+  if (doc.head && !doc.getElementById('nc-scrub-css')) {
+    var style = doc.createElement('style');
+    style.id = 'nc-scrub-css'; style.textContent = SCRUB_CSS;
+    doc.head.appendChild(style);
+  }
+  var px = opts.pxPerStep > 0 ? opts.pxPerStep : 4;
+  function noDrag(e) { e.preventDefault(); }
+  function down(e) {
+    if (el.disabled || el.readOnly || e.button > 0) return;
+    var s = spec(), x0 = e.clientX, y0 = e.clientY || 0, last = e.clientX - (e.clientY || 0), acc = valueOf(), live = false, start = el.value, had = doc.activeElement === el;
+    if (!had) e.preventDefault(); // no text selection or text drag starts; a click without a drag focuses the field when the pointer goes up
+    function move(m) {
+      var pos = m.clientX - (m.clientY || 0), from = x0 - y0; // along right-and-up
+      if (!live) {
+        if (Math.abs(m.clientX - x0) < 5 && Math.abs((m.clientY || 0) - y0) < 5) return;
+        live = true; last = from; el.blur(); // the first 5 px count too
+        el.classList.add('nc-scrub-live'); if (doc.body) doc.body.classList.add('nc-scrubbing');
+        var sel = doc.defaultView && doc.defaultView.getSelection && doc.defaultView.getSelection(); if (sel) sel.removeAllRanges();
+      }
+      var speed = Math.pow(2, Math.min(4, Math.floor(Math.abs(pos - from) / 80))); // moved by the pointer's own steps, so Shift can come and go mid-drag
+      var unit = m.shiftKey ? s.step / 10 : s.step;
+      acc += (pos - last) / px * s.step * speed * (m.shiftKey ? 0.1 : 1); last = pos;
+      var next = Math.min(s.max, Math.max(s.min, Math.round(acc / unit) * unit)), text = String(Number(next.toFixed(decimals(s.step) + 3)));
+      if (text !== el.value.trim()) {
+        el.value = text;
+        if (opts.events !== false) fire('input');
+        if (opts.onStep) opts.onStep(el);
+      }
+      m.preventDefault();
+    }
+    function up() {
+      doc.removeEventListener('pointermove', move, true); doc.removeEventListener('pointerup', up, true); doc.removeEventListener('pointercancel', up, true);
+      el.classList.remove('nc-scrub-live'); if (doc.body) doc.body.classList.remove('nc-scrubbing');
+      if (!live) { if (!had) el.focus(); return; }
+      if (el.value !== start) {
+        if (opts.events !== false) fire('change');
+        if (opts.onCommit) opts.onCommit(el);
+      }
+    }
+    // On the document: the pointer leaves the small field while dragging.
+    doc.addEventListener('pointermove', move, true); doc.addEventListener('pointerup', up, true); doc.addEventListener('pointercancel', up, true);
+  }
+  el.setAttribute('data-scrub', '');
+  el.addEventListener('pointerdown', down); el.addEventListener('dragstart', noDrag);
+  return function unscrub() {
+    el.removeEventListener('pointerdown', down); el.removeEventListener('dragstart', noDrag);
+    if (el.removeAttribute) el.removeAttribute('data-scrub');
+  };
+}
+
 /**
  * - value + buttons around number fields, for a touch screen (as ncSender's
  * probe dialog). For every field matching opts.selector (default
@@ -338,6 +431,7 @@ export var STEPPER_CSS = '.nc-step{display:flex;align-items:stretch;width:100%;h
  * in the units shown, else the field's data-step (or step), data-min (or
  * min) and data-max (or max); with no step, unitStep's for its data-unit
  * (1 mm or 1/16", 100 mm/min or 5 in/min, else 1). Typed units are read first (data-unit).
+ * opts.scrub: also wireScrub each field (hold and drag sideways on it).
  * Wire wireUnitFields too for typed units: it leaves the arrows to this.
  * Returns { refresh, unwire }: refresh() after changing a field's value,
  * disabled, read-only, label or limits from code (input and change events refresh by themselves).
@@ -489,6 +583,7 @@ export function wireSteppers(root, opts) {
     el.parentNode.insertBefore(box.el, el);
     box.el.appendChild(box.minus); box.el.appendChild(el); box.el.appendChild(box.plus);
     el.addEventListener('keydown', onKey);
+    if (opts.scrub) box.unscrub = wireScrub(el, { imperial: opts.imperial, stepOf: opts.stepOf, onCommit: opts.onCommit });
     boxes.push(box);
   });
   // Disabled and at-the-limit states follow the fields, however they change.
@@ -510,6 +605,7 @@ export function wireSteppers(root, opts) {
       root.removeEventListener('input', onInput); root.removeEventListener('change', sync);
       boxes.forEach(function (box) {
         box.input.removeEventListener('keydown', onKey);
+        if (box.unscrub) box.unscrub();
         box.el.parentNode.insertBefore(box.input, box.el);
         box.el.parentNode.removeChild(box.el);
       });
