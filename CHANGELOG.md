@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1: a swipe on a field scrolls, it doesn't edit
+
+- A finger or pen drags a field sideways only, like a range slider on a
+  phone. A touch that starts mostly up or down scrolls the page and leaves
+  the value alone (`SCRUB_CSS`: `touch-action: pan-y`, was `none`). A mouse
+  still drags along right-and-up.
+- A drag the browser cancels puts the value back and commits nothing, and
+  doesn't focus the field.
+
 ## 0.2.0: hold and drag on a number field
 
 - `wireScrub(el, opts)`: hold and drag on a number field to change it, like a

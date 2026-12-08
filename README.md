@@ -69,6 +69,10 @@ Plugins without a build: load or paste `dist/unit-input.global.js`; it sets
   hold and drag on a number field to change it, like a slider handle:
   - right or up is more, left or down less; a click without a drag still
     puts the cursor in the field to type;
+  - a finger or pen drags sideways only, like a range slider on a phone: a
+    touch that starts mostly up or down scrolls the page and changes
+    nothing; a drag the browser cancels puts the value back and commits
+    nothing;
   - one step (`stepOf`'s, else `data-step`/`step`, else the unit's) per 4 px;
     the further from where the drag started, the faster (double per 80 px, up
     to 16x); Shift is a tenth of that. The value stays on whole steps and
@@ -80,10 +84,10 @@ Plugins without a build: load or paste `dist/unit-input.global.js`; it sets
     that changed the value fires `change`, then calls `onCommit(el)`.
     `events: false` fires no events, only the callbacks.
 
-  Adds `SCRUB_CSS` once (`cursor: ew-resize`, `touch-action: none` on
-  `input[data-scrub]`; `css: false` to style it yourself). Note that a
-  touch that starts on such a field can't scroll the page. Returns a
-  function that takes it off the field.
+  Adds `SCRUB_CSS` once (`cursor: ew-resize`, `touch-action: pan-y` on
+  `input[data-scrub]`, so the page scrolls up and down from a field;
+  `css: false` to style it yourself). Returns a function that takes it off
+  the field.
 - `wireSteppers(root, { selector, imperial, stepOf, onCommit, nameOf, scrub, startOf, css = true })`: `-` value `+`
   buttons around number fields for a touch screen, as ncSender's probe
   dialog. For every field matching `selector` (default

@@ -132,3 +132,67 @@ test('the CSS is added once, and not with css: false', () => {
   const n = setup({ 'data-step': '1' }, '1', { css: false });
   assert.equal(n.doc.head.children.length, 0);
 });
+
+// A touch: down on the field, moves and an end on the document; returns the moves' events.
+function touchDrag(t, pts, end = 'pointerup', type = 'touch') {
+  t.el.fire('pointerdown', { button: 0, pointerType: type, pointerId: 7, clientX: pts[0][0], clientY: pts[0][1] });
+  const evs = pts.slice(1).map(([x, y]) => t.doc.fire('pointermove', { pointerId: 7, clientX: x, clientY: y }));
+  t.doc.fire(end, { pointerId: 7 });
+  return evs;
+}
+
+test('a finger swiping up or down scrolls: the value is untouched, nothing prevented or focused', () => {
+  const t = setup({ 'data-step': '0.5' }, '10');
+  const evs = touchDrag(t, [[100, 300], [101, 296], [102, 250], [102, 200]]);
+  assert.equal(t.el.value, '10');
+  assert.deepEqual(t.el.events, []);
+  assert.deepEqual(t.commits, []);
+  assert.ok(evs.every((e) => !e.prevented), 'the page may scroll');
+  assert.equal(t.el.focused, 0, 'a scroll does not open the keyboard');
+  const pen = setup({ 'data-step': '1' }, '10');
+  touchDrag(pen, [[0, 0], [2, -30]], 'pointerup', 'pen');
+  assert.equal(pen.el.value, '10', 'a pen too');
+});
+
+test('a finger dragging sideways scrubs, and only sideways counts', () => {
+  const t = setup({ 'data-step': '1' }, '10');
+  const evs = touchDrag(t, [[100, 300], [120, 298], [140, 260]]); // 40 px right, and 40 px up that adds nothing
+  assert.equal(t.el.value, '20');
+  assert.ok(evs.every((e) => e.prevented));
+  assert.deepEqual(t.commits, ['20']);
+  assert.equal(t.el.focused, 0);
+});
+
+test('a touch tap still focuses the field to type', () => {
+  const t = setup({ 'data-step': '1' }, '10');
+  touchDrag(t, [[100, 300], [101, 301]]);
+  assert.equal(t.el.focused, 1);
+  assert.equal(t.el.value, '10');
+});
+
+test('a drag the browser cancels puts the value back and commits nothing', () => {
+  const t = setup({ 'data-step': '1' }, '10');
+  touchDrag(t, [[100, 300], [120, 300]], 'pointercancel');
+  assert.equal(t.el.value, '10');
+  assert.deepEqual(t.el.events, ['input', 'input'], 'the step, then putting it back; no change');
+  assert.deepEqual(t.commits, []);
+  assert.equal(t.el.focused, 0);
+  const still = setup({ 'data-step': '1' }, '10');
+  touchDrag(still, [[100, 300], [100, 330]], 'pointercancel');
+  assert.deepEqual(still.el.events, []);
+  assert.equal(still.el.focused, 0, 'a cancelled tap or scroll does not focus');
+});
+
+test('a mouse still drags along right-and-up', () => {
+  const t = setup({ 'data-step': '1' }, '10');
+  t.el.fire('pointerdown', { button: 0, pointerType: 'mouse', clientX: 100, clientY: 100 });
+  t.doc.fire('pointermove', { pointerType: 'mouse', clientX: 100, clientY: 80 }); // 20 px up
+  t.doc.fire('pointerup', {});
+  assert.equal(t.el.value, '15');
+});
+
+test('SCRUB_CSS lets the page scroll up and down from a field (pan-y)', () => {
+  const { SCRUB_CSS } = require('../dist/unit-input.cjs');
+  assert.match(SCRUB_CSS, /input\[data-scrub\]\{[^}]*touch-action:pan-y/);
+  assert.doesNotMatch(SCRUB_CSS, /touch-action:none/);
+});
